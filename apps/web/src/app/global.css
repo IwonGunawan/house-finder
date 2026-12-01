@@ -1,1 +1,125 @@
 @import 'tailwindcss';
+
+@theme inline {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-contrast: var(--brand-contrast);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+
+  --shadow-card:
+    0 1px 2px rgb(16 24 20 / 0.04), 0 8px 24px -12px rgb(16 24 20 / 0.12);
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f6f7f4;
+  --surface: #ffffff;
+  --surface-muted: #eef1ec;
+  --ink: #14201a;
+  --muted: #5d6d64;
+  --line: #dfe5df;
+  --brand: #0f766e;
+  --brand-strong: #115e59;
+  --brand-contrast: #ffffff;
+  --brand-soft: #e4f3ef;
+  --brand-ink: #0b4f49;
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+  --success: #067647;
+  --success-soft: #ecfdf3;
+  --warning: #b54708;
+  --warning-soft: #fffaeb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #090f0d;
+    --surface: #111916;
+    --surface-muted: #16211d;
+    --ink: #e7efe9;
+    --muted: #9aa8a0;
+    --line: #25322c;
+    --brand: #2dd4bf;
+    --brand-strong: #5eead4;
+    --brand-contrast: #04201c;
+    --brand-soft: #0e2b26;
+    --brand-ink: #99f6e4;
+    --danger: #fda29b;
+    --danger-soft: #2a1412;
+    --success: #6ce9a6;
+    --success-soft: #0c2818;
+    --warning: #fec84b;
+    --warning-soft: #291a05;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+::selection {
+  background-color: var(--brand);
+  color: var(--brand-contrast);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.app-backdrop {
+  background-image:
+    radial-gradient(
+      52rem 34rem at 8% -12%,
+      color-mix(in oklab, var(--brand) 14%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      40rem 26rem at 102% -6%,
+      color-mix(in oklab, #f59e0b 8%, transparent),
+      transparent 64%
+    );
+}

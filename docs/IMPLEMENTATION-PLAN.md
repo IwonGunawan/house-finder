@@ -8,7 +8,7 @@ sebelum fase sebelumnya selesai dan tervalidasi.
 | Phase | Isi                | Status  |
 | ----- | ------------------ | ------- |
 | 0     | Project foundation | Selesai |
-| 1     | Search profile     | Belum   |
+| 1     | Search profile     | Selesai |
 | 2     | Listing management | Belum   |
 | 3     | Monitoring engine  | Belum   |
 | 4     | Dashboard          | Belum   |
@@ -28,15 +28,29 @@ sebelum fase sebelumnya selesai dan tervalidasi.
 - [x] Docker: `deploy/Dockerfile`, `docker-compose.yml`, `nginx/nginx.conf` (HTTP)
 - [x] Dokumentasi: PRD, Technical Design, Implementation Plan, kebijakan sumber
 
-## Phase 1 — Search Profile
+## Phase 1 — Search Profile (selesai)
 
 Lingkup: CRUD search profile, lokasi + radius, filter harga, filter properti,
 keyword include/exclude, pilihan sumber, aktif/nonaktif.
 
-- Model baru: `SearchProfile`, `Source`, `SearchProfileSource` (+ migration pertama).
-- Kontrak Zod di `shared-types`; logika murni (misal jarak) ke `shared-utils`/`property-domain`.
-- Belum ada dependensi baru yang diperkirakan. `class-validator` hanya bila Zod
-  tidak cukup untuk DTO Nest.
+- [x] Model `SearchProfile`, `Source`, `SearchProfileSource` dan migration
+      pertama, termasuk seed 7 sumber dengan status `PENDING_REVIEW`
+- [x] Kontrak Zod di `shared-types` untuk create, update, respons, daftar sumber,
+      dan error API
+- [x] Aturan lintas-field di `property-domain` (pasangan koordinat, radius,
+      rentang harga) dipakai API dan form web
+- [x] Formatter Rupiah dan periode sewa di `shared-utils`
+- [x] API: `GET /api/sources`, CRUD `/api/search-profiles`, pipe validasi Zod,
+      penggantian sumber dalam transaksi
+- [x] Web: `/profiles`, `/profiles/new`, `/profiles/:id/edit`, aksi aktif/hapus,
+      navigasi
+- [x] Unit dan integration test (migration asli di SQLite sementara)
+- [x] Dokumentasi diperbarui
+
+Tidak ada dependensi baru. `class-validator` tidak diperlukan.
+
+Catatan: build dan run stack Docker untuk Phase 1 belum diverifikasi ulang
+karena disk VM OrbStack penuh; lihat Technical Design section 11.
 
 ## Phase 2 — Listing Management
 
@@ -58,7 +72,7 @@ pusat notifikasi, peta. Dependensi baru: `leaflet` (+ `react-leaflet`).
 ## Phase 5 — VPS Deployment
 
 Deployment Docker di VPS, HTTPS di Nginx, konfigurasi environment, validasi
-scheduler harian, backup/restore SQLite (lihat Technical Design section 9),
+scheduler harian, backup/restore SQLite (lihat Technical Design section 10),
 health check, manajemen log.
 
 **Autentikasi sederhana dikerjakan di fase ini** (AGENTS.md section 8 mewajibkannya tetapi

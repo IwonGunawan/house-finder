@@ -1,5 +1,4 @@
-// Domain models are added from Phase 1 onwards.
-// The datasource URL lives in prisma.config.ts (Prisma 7).
+// Datasource URL lives in prisma.config.ts (Prisma 7).
 
 generator client {
   provider            = "prisma-client"
@@ -10,4 +9,64 @@ generator client {
 
 datasource db {
   provider = "sqlite"
+}
+
+enum IntegrationStatus {
+  AVAILABLE
+  PENDING_REVIEW
+  MANUAL_ONLY
+  DISABLED
+}
+
+enum RentPeriod {
+  MONTHLY
+  YEARLY
+}
+
+model Source {
+  id                String            @id @default(cuid())
+  code              String            @unique
+  name              String
+  integrationStatus IntegrationStatus @default(PENDING_REVIEW)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  searchProfiles SearchProfileSource[]
+}
+
+model SearchProfile {
+  id              String    @id @default(cuid())
+  name            String
+  locationName    String
+  latitude        Float?
+  longitude       Float?
+  radiusKm        Float?
+  priceMin        Int?
+  priceMax        Int?
+  rentPeriod      RentPeriod @default(MONTHLY)
+  bedroomsMin     Int?
+  bathroomsMin    Int?
+  landAreaMin     Int?
+  buildingAreaMin Int?
+  furnished       Boolean?
+  includeKeywords Json      @default("[]")
+  excludeKeywords Json      @default("[]")
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sources SearchProfileSource[]
+
+  @@index([isActive])
+}
+
+model SearchProfileSource {
+  searchProfileId String
+  sourceId        String
+  createdAt       DateTime      @default(now())
+  searchProfile   SearchProfile @relation(fields: [searchProfileId], references: [id], onDelete: Cascade)
+  source          Source        @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@id([searchProfileId, sourceId])
+  @@index([sourceId])
 }

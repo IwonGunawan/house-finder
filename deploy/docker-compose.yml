@@ -53,6 +53,14 @@ services:
       <<: *build
       target: web
     image: phf-web
+    environment:
+      # Server components and server actions call the API directly on the
+      # internal network. Browser calls stay relative (`/api/*`) and go through
+      # Nginx. Never use localhost here: that is the web container itself.
+      API_URL: http://api:3101
+    depends_on:
+      api:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test:

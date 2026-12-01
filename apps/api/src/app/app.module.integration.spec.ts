@@ -1,19 +1,18 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Test, TestingModule } from '@nestjs/testing';
 import { HealthController } from '../health/health.controller';
+import { SearchProfilesController } from '../search-profiles/search-profiles.controller';
+import { SourcesController } from '../sources/sources.controller';
+import { createMigratedTestDatabase } from '../testing/sqlite-test-db';
+import type { TestDatabase } from '../testing/sqlite-test-db';
 
 describe('AppModule (integration)', () => {
-  let workDir: string;
-  let dbPath: string;
+  let db: TestDatabase;
   let moduleRef: TestingModule;
   const previousDatabaseUrl = process.env['DATABASE_URL'];
 
   beforeAll(async () => {
-    workDir = mkdtempSync(join(tmpdir(), 'phf-app-'));
-    dbPath = join(workDir, 'app.db');
-    process.env['DATABASE_URL'] = `file:${dbPath}`;
+    db = createMigratedTestDatabase();
+    process.env['DATABASE_URL'] = db.databaseUrl;
 
     // ConfigModule.forRoot() validates process.env while the module file is
     // evaluated, so AppModule must be imported after DATABASE_URL is set.
@@ -22,11 +21,11 @@ describe('AppModule (integration)', () => {
       imports: [AppModule],
     }).compile();
     await moduleRef.init();
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await moduleRef.close();
-    rmSync(workDir, { recursive: true, force: true });
+    db.cleanup();
     if (previousDatabaseUrl === undefined) {
       delete process.env['DATABASE_URL'];
     } else {
@@ -40,7 +39,20 @@ describe('AppModule (integration)', () => {
     expect(result).toMatchObject({ status: 'ok', database: 'up' });
   });
 
-  it('uses the database file from DATABASE_URL', () => {
-    expect(existsSync(dbPath)).toBe(true);
+  it('serves the seeded source catalog', async () => {
+    const sources = await moduleRef.get(SourcesController).list();
+
+    expect(sources).toHaveLength(7);
+  });
+
+  it('creates a search profile through the controller', async () => {
+    const created = await moduleRef.get(SearchProfilesController).create({
+      name: 'Profil integrasi',
+      locationName: 'Jakarta Pusat',
+      sourceCodes: ['olx'],
+    });
+
+    expect(created.id).toBeTruthy();
+    expect(created.sources.map((source) => source.code)).toEqual(['olx']);
   });
 });

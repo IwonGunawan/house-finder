@@ -11,7 +11,8 @@ Instruksi proyek ada di [AGENTS.md](./AGENTS.md). Dokumentasi:
 
 ## Status
 
-Phase 0 (foundation) selesai; lihat [Implementation Plan](./docs/IMPLEMENTATION-PLAN.md).
+Phase 0 (foundation) dan Phase 1 (search profile) selesai; lihat
+[Implementation Plan](./docs/IMPLEMENTATION-PLAN.md).
 
 ## Struktur
 
@@ -21,8 +22,8 @@ apps/
   web/                 Next.js + Tailwind CSS
 libs/
   shared-types/        Skema Zod dan tipe kontrak api <-> web
-  shared-utils/        Fungsi murni bersama (kerangka)
-  property-domain/     Logika bisnis properti (kerangka)
+  shared-utils/        Fungsi murni bersama (format Rupiah, periode sewa)
+  property-domain/     Aturan bisnis properti (validasi lintas-field)
   database/            PrismaService dan klien Prisma
   source-adapters/     Satu folder per platform sumber (kerangka)
   monitoring-engine/   Monitoring harian (kerangka)
@@ -50,6 +51,11 @@ npm run dev              # api di :3101, web di :3100
 Buka http://localhost:3100. Halaman menampilkan status API dan database. Klien
 Prisma ter-generate otomatis oleh Nx; `npm run db:generate` untuk menjalankannya
 manual (misalnya agar editor mengenali tipenya).
+
+Setelah `npm run dev`, buka http://localhost:3100/profiles untuk mengelola profil
+pencarian: lokasi dan radius, rentang harga, spesifikasi rumah, keyword, dan
+sumber yang dipantau. Migration pertama sudah berisi katalog 7 sumber resmi
+dengan status `PENDING_REVIEW`; semuanya bisa dipilih sebagai target monitoring.
 
 ## Menjalankan dengan Docker
 

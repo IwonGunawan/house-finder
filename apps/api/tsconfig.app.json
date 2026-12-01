@@ -28,6 +28,9 @@
   ],
   "references": [
     {
+      "path": "../../libs/property-domain/tsconfig.lib.json"
+    },
+    {
       "path": "../../libs/shared-types/tsconfig.lib.json"
     },
     {

@@ -4,6 +4,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { validateEnv } from '../config/env';
 import { DatabaseModule } from '@phf/database';
 import { HealthModule } from '../health/health.module';
+import { SearchProfilesModule } from '../search-profiles/search-profiles.module';
+import { SourcesModule } from '../sources/sources.module';
 
 @Module({
   imports: [
@@ -11,6 +13,8 @@ import { HealthModule } from '../health/health.module';
     ScheduleModule.forRoot(),
     DatabaseModule,
     HealthModule,
+    SourcesModule,
+    SearchProfilesModule,
   ],
 })
 export class AppModule {}

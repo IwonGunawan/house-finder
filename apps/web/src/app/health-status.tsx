@@ -2,12 +2,48 @@
 
 import { useEffect, useState } from 'react';
 import { healthResponseSchema } from '@phf/shared-types';
-import { Badge } from '../components/ui/badge';
 
 type State =
   | { kind: 'loading' }
   | { kind: 'ok'; timestamp: string }
   | { kind: 'error'; message: string };
+
+function StatusRow({
+  tone,
+  title,
+  detail,
+}: {
+  tone: 'loading' | 'ok' | 'error';
+  title: string;
+  detail?: string;
+}) {
+  const styles = {
+    loading: 'border-line bg-surface-muted/60 text-muted',
+    ok: 'border-success/20 bg-success-soft text-success',
+    error: 'border-danger/20 bg-danger-soft text-danger',
+  }[tone];
+
+  return (
+    <div
+      className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 ${styles}`}
+    >
+      <span className="relative flex h-2.5 w-2.5 shrink-0">
+        {tone === 'ok' ? (
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-50" />
+        ) : null}
+        <span
+          className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
+            tone === 'loading' ? 'animate-pulse bg-muted' : 'bg-current'
+          }`}
+        />
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{title}</p>
+        {detail ? <p className="mt-0.5 text-xs opacity-75">{detail}</p> : null}
+      </div>
+    </div>
+  );
+}
 
 export function HealthStatus() {
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -40,14 +76,22 @@ export function HealthStatus() {
   }, []);
 
   if (state.kind === 'loading') {
-    return <Badge>Checking API…</Badge>;
+    return <StatusRow tone="loading" title="Checking API…" />;
   }
   if (state.kind === 'ok') {
     return (
-      <Badge tone="success" title={state.timestamp}>
-        API and database are up
-      </Badge>
+      <StatusRow
+        tone="ok"
+        title="API and database are up"
+        detail="Siap memproses profil pencarian"
+      />
     );
   }
-  return <Badge tone="danger">{state.message}</Badge>;
+  return (
+    <StatusRow
+      tone="error"
+      title={state.message}
+      detail="Periksa proses API dan database"
+    />
+  );
 }

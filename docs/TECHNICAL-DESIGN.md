@@ -23,8 +23,8 @@ apps/
   web/                 Next.js (App Router) + Tailwind CSS v4.
 libs/
   shared-types/        Skema Zod dan tipe kontrak api <-> web.
-  shared-utils/        Fungsi murni bersama (kerangka, belum ada kode).
-  property-domain/     Logika bisnis murni properti (kerangka).
+  shared-utils/        Fungsi murni bersama (format Rupiah, label periode sewa).
+  property-domain/     Aturan bisnis murni properti (validasi lintas-field).
   database/            PrismaService, DatabaseModule, klien Prisma hasil generate.
   source-adapters/     Satu folder per platform (kerangka).
   monitoring-engine/   Orkestrasi monitoring harian (kerangka).
@@ -35,9 +35,8 @@ docs/
 
 Penyimpangan dari pohon di AGENTS.md section 6: `source-adapters` adalah **satu** lib Nx
 berisi 7 folder (bukan 7 lib), karena tiap adapter nanti kecil dan boilerplate
-lib Nx per adapter tidak sebanding. Lib `shared-types`, `shared-utils`,
-`property-domain`, `source-adapters`, dan `monitoring-engine` belum berisi kode
-dan tidak punya konfigurasi Jest sampai ada kode yang diuji.
+lib Nx per adapter tidak sebanding. Lib `source-adapters` dan `monitoring-engine`
+belum berisi kode dan belum punya konfigurasi Jest sampai ada kode yang diuji.
 
 ### Batas modul (dipaksa oleh lint)
 
@@ -101,6 +100,12 @@ sinkron, jalankan `npx nx sync`.
 - Phase 0 sengaja belum punya model, jadi belum ada file migration. `migrate
 deploy` tanpa migration selesai dengan sukses ("No pending migrations").
   Migration pertama dibuat bersama model di Phase 1.
+- Migration pertama (`prisma/migrations/20261201152040_init_search_profiles`)
+  membuat `Source`, `SearchProfile`, dan `SearchProfileSource`, lalu mengisi
+  katalog `Source` (7 baris, semuanya `PENDING_REVIEW`). Seed ditulis sebagai SQL
+  di file migration agar `migrate deploy` di container menghasilkan database yang
+  sama tanpa langkah tambahan. Jangan mengedit migration yang sudah diterapkan;
+  perubahan schema berikutnya memakai migration baru.
 
 ## 5. Path `DATABASE_URL`
 
@@ -126,7 +131,69 @@ Next.js App Router, Tailwind CSS v4 (`@tailwindcss/postcss`, tanpa
 `tailwind.config`). Komponen UI reusable ada di `apps/web/src/components/ui`.
 Validasi respons API memakai skema Zod dari `shared-types`.
 
-## 8. Docker
+Desain memakai token warna semantik di `apps/web/src/app/global.css`
+(`@theme inline` + CSS variables untuk mode terang/gelap). Tidak ada font
+eksternal; body memakai system font stack. Primitif bersama: `buttonClass`,
+`Badge`, `Alert`, dan ikon SVG inline. Header sticky dan navigasi aktif adalah
+komponen layout client; halaman tetap server component. Tata letak responsif:
+grid kartu profil dua kolom di layar lebar dan satu kolom di ponsel, statistik
+tetap tiga kolom ringkas di ponsel.
+
+Halaman yang ada setelah Phase 1:
+
+- `/` — status API dan database.
+- `/profiles` — daftar profil pencarian (server component, `force-dynamic`).
+- `/profiles/new` — form profil baru.
+- `/profiles/:id/edit` — form edit; ID yang tidak ada menjadi halaman 404.
+
+Halaman server memanggil API lewat `API_URL` (default `http://localhost:3101`)
+karena kode server tidak bisa memakai URL relatif. Form dan aksi hapus/aktif
+berjalan di browser dan memakai path relatif `/api/*`: di development
+diteruskan oleh `rewrites()` Next.js, di Docker diteruskan oleh Nginx. Di
+Compose, `web` mendapat `API_URL=http://api:3101` (bukan `localhost`, yang akan
+menunjuk container web sendiri).
+
+Form memvalidasi dua lapis dengan aturan yang sama seperti API: bentuk field
+oleh Zod (`shared-types`), lalu kombinasi lintas-field oleh
+`validateSearchProfileCombination` (`property-domain`). Saat edit, field yang
+tidak diubah diisi dari profil tersimpan sebelum aturan kombinasi dijalankan,
+sehingga PATCH parsial dinilai terhadap hasil akhirnya. Respons error API
+(`{ message, issues: [{ path, message }] }`) ditampilkan apa adanya di form.
+
+## 8. Search profile (Phase 1)
+
+Endpoint:
+
+| Method | Path                       | Keterangan                        |
+| ------ | -------------------------- | --------------------------------- |
+| GET    | `/api/sources`             | Katalog sumber (seed migration)   |
+| GET    | `/api/search-profiles`     | Daftar profil, terbaru lebih dulu |
+| POST   | `/api/search-profiles`     | Buat profil                       |
+| GET    | `/api/search-profiles/:id` | Detail profil                     |
+| PATCH  | `/api/search-profiles/:id` | Ubah sebagian field               |
+| DELETE | `/api/search-profiles/:id` | Hapus profil (204)                |
+
+Keputusan:
+
+- Semua input divalidasi `ZodValidationPipe`; kegagalan menjawab 400 dengan
+  `issues` yang sama bentuknya dengan error form web.
+- PATCH menerima `null` untuk mengosongkan field opsional. Field yang tidak
+  dikirim tidak berubah. Aturan lintas-field divalidasi terhadap gabungan patch
+  dan data tersimpan, dan tidak ada yang ditulis bila gagal.
+- `sourceCodes` di-resolve ke katalog `Source`; kode asing menjawab 400. Saat
+  update, tautan sumber diganti di dalam satu transaksi (delete lalu create).
+- `latitude`/`longitude` disimpan nullable tetapi harus diisi bersama; `radiusKm`
+  hanya boleh ada bila keduanya terisi; `priceMin <= priceMax`. Aturan ini ada
+  di `property-domain`, bukan di schema per-field, karena dipakai API dan web.
+- Keyword (`includeKeywords`, `excludeKeywords`) disimpan sebagai `Json` di
+  SQLite. Mapper mengembalikan `[]` bila nilainya bukan array dan membuang item
+  non-string, sehingga data lama tidak bisa merusak respons.
+- Harga memakai `Int` 32-bit; batas atas yang diterima adalah
+  `2_000_000_000` (`MAX_AMOUNT` di `shared-types`), cukup untuk sewa tahunan.
+- ID adalah cuid; validasi parameter memakai panjang 8–60 karakter, bukan format
+  cuid yang kaku, agar tidak rapuh terhadap perubahan generator.
+
+## 9. Docker
 
 Build context adalah root repo; `deploy/Dockerfile` punya target `api`, `web`,
 dan `migrate`.
@@ -152,14 +219,14 @@ Diverifikasi: build ketiga image, `compose up` dari volume kosong, akses lewat
 Nginx (`/` dan `/api/health`), header keamanan, proses non-root, dan data SQLite
 bertahan setelah `down`/`up`.
 
-## 9. Backup SQLite (dikerjakan di Phase 5)
+## 10. Backup SQLite (dikerjakan di Phase 5)
 
 Jangan menyalin `phf.db` mentah saat API berjalan (mode WAL punya file `-wal`
 dan `-shm`). Pakai online backup API `better-sqlite3` (`db.backup()`) atau
 `VACUUM INTO`, dijalankan sebagai job terjadwal dengan retensi, ditambah prosedur
 restore yang diuji. CLI `sqlite3` tidak ada di image slim.
 
-## 10. Risiko dan catatan
+## 11. Risiko dan catatan
 
 - `npm audit` melaporkan 3 temuan high pada rantai `prisma -> @prisma/config ->
 effect` (ReDoS di `Schema.TemplateLiteral`). Itu hanya CLI build-time, tidak
@@ -171,3 +238,7 @@ effect` (ReDoS di `Schema.TemplateLiteral`). Itu hanya CLI build-time, tidak
   workspace memakai ESLint 10; hanya warning instalasi, lint berjalan.
 - Template `create-nx-workspace` membawa banyak file konfigurasi agent AI dan
   workflow CI; sengaja tidak disalin. Nx Cloud dimatikan (`neverConnectToCloud`).
+- Build dan jalankan stack Docker untuk Phase 1 **belum diverifikasi ulang**:
+  disk VM OrbStack penuh (~99%). Phase 0 sudah diverifikasi. Perubahan Phase 1
+  pada Docker hanya `API_URL=http://api:3101` dan `depends_on` web → api; jalankan
+  `npm run docker:up` setelah ruang disk tersedia.

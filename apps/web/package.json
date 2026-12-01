@@ -23,11 +23,19 @@
             "--port=3100"
           ]
         }
+      },
+      "typecheck": {
+        "command": "tsc --noEmit -p tsconfig.json",
+        "options": {
+          "cwd": "apps/web"
+        }
       }
     }
   },
   "dependencies": {
+    "@phf/property-domain": "^0.0.1",
     "@phf/shared-types": "^0.0.1",
+    "@phf/shared-utils": "^0.0.1",
     "@tailwindcss/postcss": "^4.3.5",
     "next": "~16.4.1",
     "postcss": "^8.5.23",
