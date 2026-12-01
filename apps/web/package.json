@@ -1,0 +1,38 @@
+{
+  "name": "@phf/web",
+  "version": "0.0.1",
+  "private": true,
+  "nx": {
+    "name": "web",
+    "sourceRoot": "apps/web/src",
+    "tags": [
+      "type:app",
+      "scope:web"
+    ],
+    "targets": {
+      "dev": {
+        "options": {
+          "args": [
+            "--port=3100"
+          ]
+        }
+      },
+      "start": {
+        "options": {
+          "args": [
+            "--port=3100"
+          ]
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@phf/shared-types": "^0.0.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "next": "~16.4.1",
+    "postcss": "^8.5.23",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.3.5"
+  }
+}

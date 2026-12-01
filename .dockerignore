@@ -1,0 +1,21 @@
+# Build context hygiene: keep secrets, local data, and build output out of images.
+.git
+.nx
+.vscode
+.env
+.env.*
+!.env.example
+data
+*.db
+*.db-wal
+*.db-shm
+**/node_modules
+**/dist
+**/out-tsc
+**/test-output
+coverage
+apps/web/.next
+# Regenerated inside the build stage by the prisma-generate target.
+libs/database/src/generated
+docs
+**/*.md
