@@ -1,7 +1,10 @@
 import {
+  listingListSchema,
+  listingSchema,
   searchProfileListSchema,
   searchProfileSchema,
   sourceListSchema,
+  type Listing,
   type SearchProfile,
   type Source,
 } from '@phf/shared-types';
@@ -50,4 +53,12 @@ export function getSearchProfile(id: string): Promise<SearchProfile> {
 
 export function getSources(): Promise<Source[]> {
   return apiGet('/api/sources', sourceListSchema);
+}
+
+export function getListings(): Promise<Listing[]> {
+  return apiGet('/api/listings', listingListSchema);
+}
+
+export function getListing(id: string): Promise<Listing> {
+  return apiGet(`/api/listings/${encodeURIComponent(id)}`, listingSchema);
 }

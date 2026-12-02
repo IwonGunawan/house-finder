@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 
-export type BadgeTone = 'neutral' | 'success' | 'danger';
+export type BadgeTone = 'neutral' | 'success' | 'danger' | 'warning';
 
 const toneClasses: Record<BadgeTone, string> = {
   neutral: 'bg-surface-muted text-muted ring-line',
   success: 'bg-success-soft text-success ring-success/20',
   danger: 'bg-danger-soft text-danger ring-danger/20',
+  warning: 'bg-warning-soft text-warning ring-warning/20',
 };
 
 export function Badge({

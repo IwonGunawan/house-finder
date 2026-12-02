@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@phf/database';
-import type { Source } from '@phf/shared-types';
+import type { Source, SourceUpdateInput } from '@phf/shared-types';
 import { toSource } from '../search-profiles/search-profile.mapper';
 
 @Injectable()
@@ -12,5 +12,17 @@ export class SourcesService {
       orderBy: { name: 'asc' },
     });
     return rows.map(toSource);
+  }
+
+  async update(id: string, input: SourceUpdateInput): Promise<Source> {
+    const existing = await this.prisma.source.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException(`Sumber ${id} tidak ditemukan.`);
+    }
+    const row = await this.prisma.source.update({
+      where: { id },
+      data: { integrationStatus: input.integrationStatus },
+    });
+    return toSource(row);
   }
 }

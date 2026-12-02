@@ -29,25 +29,30 @@
         "cache": true,
         "inputs": [
           "{workspaceRoot}/prisma/schema.prisma",
-          "{workspaceRoot}/prisma.config.ts"
+          "{workspaceRoot}/prisma.config.ts",
+          "{workspaceRoot}/package.json",
+          "{projectRoot}/package.json"
         ],
         "outputs": [
           "{projectRoot}/src/generated"
         ]
       },
       "build": {
+        "cache": false,
         "dependsOn": [
           "prisma-generate",
           "^build"
         ]
       },
       "typecheck": {
+        "cache": false,
         "dependsOn": [
           "prisma-generate",
           "^typecheck"
         ]
       },
       "test": {
+        "cache": false,
         "dependsOn": [
           "prisma-generate",
           "^build"

@@ -11,8 +11,8 @@ Instruksi proyek ada di [AGENTS.md](./AGENTS.md). Dokumentasi:
 
 ## Status
 
-Phase 0 (foundation) dan Phase 1 (search profile) selesai; lihat
-[Implementation Plan](./docs/IMPLEMENTATION-PLAN.md).
+Phase 0 (foundation), Phase 1 (search profile), dan Phase 2 (listing management)
+selesai; lihat [Implementation Plan](./docs/IMPLEMENTATION-PLAN.md).
 
 ## Struktur
 
@@ -52,10 +52,18 @@ Buka http://localhost:3100. Halaman menampilkan status API dan database. Klien
 Prisma ter-generate otomatis oleh Nx; `npm run db:generate` untuk menjalankannya
 manual (misalnya agar editor mengenali tipenya).
 
-Setelah `npm run dev`, buka http://localhost:3100/profiles untuk mengelola profil
-pencarian: lokasi dan radius, rentang harga, spesifikasi rumah, keyword, dan
-sumber yang dipantau. Migration pertama sudah berisi katalog 7 sumber resmi
-dengan status `PENDING_REVIEW`; semuanya bisa dipilih sebagai target monitoring.
+Setelah `npm run dev`:
+
+- http://localhost:3100/listings — tambah listing lewat URL/metadata manual,
+  impor CSV, cari dan filter, lalu kelola favorit dan shortlist.
+- http://localhost:3100/profiles — kelola profil pencarian: lokasi dan radius,
+  rentang harga, spesifikasi rumah, keyword, dan sumber yang dipantau.
+- http://localhost:3100/sources — lihat dan ubah status integrasi platform.
+  Status katalog bukan izin; tidak ada scraping otomatis di Phase 2.
+
+Katalog 7 sumber resmi berasal dari migration dengan status `PENDING_REVIEW`.
+Impor CSV maksimal 1 MB dan 500 baris data per proses; baris valid tetap
+disimpan meskipun baris lain gagal.
 
 ## Menjalankan dengan Docker
 

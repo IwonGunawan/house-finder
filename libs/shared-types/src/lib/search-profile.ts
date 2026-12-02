@@ -24,6 +24,13 @@ export type Source = z.infer<typeof sourceSchema>;
 
 export const sourceListSchema = z.array(sourceSchema);
 
+export const sourceIdSchema = z.string().min(3).max(60);
+
+export const sourceUpdateSchema = z.object({
+  integrationStatus: integrationStatusSchema,
+});
+export type SourceUpdateInput = z.infer<typeof sourceUpdateSchema>;
+
 const amountSchema = z.number().int().min(0).max(MAX_AMOUNT);
 const roomCountSchema = z.number().int().min(0).max(20);
 const areaSchema = z.number().int().min(0).max(100_000);

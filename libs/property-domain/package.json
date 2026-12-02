@@ -22,7 +22,8 @@
     ]
   },
   "dependencies": {
-    "tslib": "^2.3.0",
-    "@phf/shared-types": "^0.0.1"
+    "@phf/shared-types": "^0.0.1",
+    "@phf/shared-utils": "^0.0.1",
+    "tslib": "^2.3.0"
   }
 }

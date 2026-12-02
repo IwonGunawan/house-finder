@@ -1,4 +1,5 @@
 import type { ApiIssue } from '@phf/shared-types';
+import { validateCoordinatePair } from './coordinates.js';
 
 /**
  * The parts of a search profile that only make sense together. Used by the API
@@ -15,18 +16,16 @@ export interface SearchProfileCombination {
 export function validateSearchProfileCombination(
   combination: SearchProfileCombination,
 ): ApiIssue[] {
-  const issues: ApiIssue[] = [];
-  const hasLatitude = combination.latitude !== null;
-  const hasLongitude = combination.longitude !== null;
+  const issues: ApiIssue[] = [
+    ...validateCoordinatePair({
+      latitude: combination.latitude,
+      longitude: combination.longitude,
+    }),
+  ];
+  const hasCoordinates =
+    combination.latitude !== null && combination.longitude !== null;
 
-  if (hasLatitude !== hasLongitude) {
-    issues.push({
-      path: 'latitude',
-      message: 'Latitude dan longitude harus diisi bersama.',
-    });
-  }
-
-  if (combination.radiusKm !== null && !(hasLatitude && hasLongitude)) {
+  if (combination.radiusKm !== null && !hasCoordinates) {
     issues.push({
       path: 'radiusKm',
       message: 'Radius membutuhkan latitude dan longitude.',

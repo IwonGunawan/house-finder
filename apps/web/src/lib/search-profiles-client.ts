@@ -4,35 +4,15 @@ import {
   type SearchProfileCreateInput,
   type SearchProfileUpdateInput,
 } from '@phf/shared-types';
-import { issuesFromErrorBody } from './profile-form';
-
-export class ProfileApiError extends Error {
-  constructor(readonly issues: { path: string; message: string }[]) {
-    super('Profile request failed');
-  }
-}
+import { sendJson } from './api-client';
 
 async function send(
   path: string,
   method: 'POST' | 'PATCH' | 'DELETE',
   body?: unknown,
 ): Promise<SearchProfile | undefined> {
-  const response = await fetch(path, {
-    method,
-    headers:
-      body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-
-  if (response.status === 204) {
-    return undefined;
-  }
-
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new ProfileApiError(issuesFromErrorBody(payload));
-  }
-  return searchProfileSchema.parse(payload);
+  const payload = await sendJson(path, method, body);
+  return payload === undefined ? undefined : searchProfileSchema.parse(payload);
 }
 
 export async function createSearchProfile(

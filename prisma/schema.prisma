@@ -23,6 +23,24 @@ enum RentPeriod {
   YEARLY
 }
 
+enum ListingStatus {
+  ACTIVE
+  NOT_DETECTED
+  REMOVED
+  EXPIRED
+}
+
+enum ShortlistStatus {
+  NEW
+  INTERESTED
+  CONTACTED
+  SURVEY_SCHEDULED
+  VISITED
+  NEGOTIATING
+  REJECTED
+  RENTED_BY_ME
+}
+
 model Source {
   id                String            @id @default(cuid())
   code              String            @unique
@@ -32,10 +50,11 @@ model Source {
   updatedAt         DateTime          @updatedAt
 
   searchProfiles SearchProfileSource[]
+  listings       Listing[]
 }
 
 model SearchProfile {
-  id              String    @id @default(cuid())
+  id              String     @id @default(cuid())
   name            String
   locationName    String
   latitude        Float?
@@ -49,11 +68,11 @@ model SearchProfile {
   landAreaMin     Int?
   buildingAreaMin Int?
   furnished       Boolean?
-  includeKeywords Json      @default("[]")
-  excludeKeywords Json      @default("[]")
-  isActive        Boolean   @default(true)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  includeKeywords Json       @default("[]")
+  excludeKeywords Json       @default("[]")
+  isActive        Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   sources SearchProfileSource[]
 
@@ -69,4 +88,51 @@ model SearchProfileSource {
 
   @@id([searchProfileId, sourceId])
   @@index([sourceId])
+}
+
+model Listing {
+  id             String         @id @default(cuid())
+  sourceId       String
+  externalId     String?
+  url            String?
+  urlNormalized  String?        @unique
+  title          String?
+  description    String?
+  price          Int?
+  rentPeriod     RentPeriod?
+  locationName   String?
+  latitude       Float?
+  longitude      Float?
+  bedrooms       Int?
+  bathrooms      Int?
+  landArea       Int?
+  buildingArea   Int?
+  listedAt       DateTime?
+  firstSeenAt    DateTime       @default(now())
+  lastVerifiedAt DateTime?
+  status         ListingStatus?
+  source         Source         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  favorite       Favorite?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([sourceId, externalId])
+  @@index([sourceId])
+  @@index([price])
+  @@index([status])
+  @@index([firstSeenAt])
+  @@index([latitude, longitude])
+  @@index([locationName])
+}
+
+model Favorite {
+  id              String          @id @default(cuid())
+  listingId       String          @unique
+  note            String?
+  shortlistStatus ShortlistStatus @default(NEW)
+  listing         Listing         @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([shortlistStatus])
 }

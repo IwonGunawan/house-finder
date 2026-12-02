@@ -4,12 +4,18 @@ import { buttonClass } from '../components/ui/button-styles';
 import {
   ArrowRightIcon,
   LayersIcon,
-  ShieldIcon,
   SlidersIcon,
+  StarIcon,
 } from '../components/ui/icons';
 import { HealthStatus } from './health-status';
 
 const features = [
+  {
+    icon: LayersIcon,
+    title: 'Listing terkonsolidasi',
+    description:
+      'Simpan listing dari URL, metadata manual, atau CSV. Semua sumber tersusun dalam satu daftar.',
+  },
   {
     icon: SlidersIcon,
     title: 'Filter yang terukur',
@@ -17,16 +23,10 @@ const features = [
       'Lokasi, radius, rentang harga, kamar, luas, furnished, dan keyword dalam satu profil.',
   },
   {
-    icon: LayersIcon,
-    title: 'Sumber terkonsolidasi',
+    icon: StarIcon,
+    title: 'Favorit dan shortlist',
     description:
-      'Tujuh platform properti Indonesia dipantau dari satu tempat, sesuai izin tiap sumber.',
-  },
-  {
-    icon: ShieldIcon,
-    title: 'Data tetap milik Anda',
-    description:
-      'SQLite lokal, tanpa langganan, tanpa layanan scraping pihak ketiga.',
+      'Beri catatan dan lacak status dari tertarik, survei, negosiasi, sampai disewa.',
   },
 ];
 
@@ -47,13 +47,13 @@ export default function Index() {
             radius dan harga, lalu pantau perubahannya dari satu dashboard.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Link href="/profiles" className={buttonClass('primary')}>
-              Kelola profil pencarian
+            <Link href="/listings" className={buttonClass('primary')}>
+              Buka listing
               <ArrowRightIcon className="h-4 w-4" />
             </Link>
-            <a href="#kemampuan" className={buttonClass('secondary')}>
-              Lihat kemampuan
-            </a>
+            <Link href="/profiles" className={buttonClass('secondary')}>
+              Profil pencarian
+            </Link>
           </div>
         </div>
 
@@ -116,18 +116,18 @@ export default function Index() {
         <div className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
           <div className="max-w-xl">
             <h2 className="text-xl font-semibold tracking-tight">
-              Mulai dari satu profil pencarian
+              Mulai dari satu listing
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-muted">
-              Tentukan lokasi, radius, dan budget. Profil bisa diubah atau
-              dinonaktifkan kapan saja.
+              Tempel URL atau isi metadata yang Anda ketahui. Data yang tidak
+              tersedia dibiarkan kosong.
             </p>
           </div>
           <Link
-            href="/profiles/new"
+            href="/listings/new"
             className={buttonClass('primary', 'md', 'shrink-0')}
           >
-            Buat profil
+            Tambah listing
             <ArrowRightIcon className="h-4 w-4" />
           </Link>
         </div>

@@ -66,3 +66,6 @@ test-output
 # Next.js
 .next
 next-env.d.ts
+
+# TypeScript build artifacts
+*.tsbuildinfo

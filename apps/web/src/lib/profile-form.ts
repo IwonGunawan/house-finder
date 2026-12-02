@@ -1,6 +1,5 @@
 import { validateSearchProfileCombination } from '@phf/property-domain';
 import {
-  apiErrorSchema,
   searchProfileCreateSchema,
   searchProfileUpdateSchema,
   type ApiIssue,
@@ -105,12 +104,4 @@ export function validateProfileForm(
   });
 
   return issues.length > 0 ? { issues } : { issues: [], input: parsed.data };
-}
-
-export function issuesFromErrorBody(body: unknown): ApiIssue[] {
-  const parsed = apiErrorSchema.safeParse(body);
-  if (parsed.success) {
-    return parsed.data.issues ?? [{ path: '', message: parsed.data.message }];
-  }
-  return [{ path: '', message: 'Terjadi kesalahan yang tidak diketahui.' }];
 }

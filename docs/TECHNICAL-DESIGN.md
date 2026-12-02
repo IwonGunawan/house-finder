@@ -139,12 +139,20 @@ komponen layout client; halaman tetap server component. Tata letak responsif:
 grid kartu profil dua kolom di layar lebar dan satu kolom di ponsel, statistik
 tetap tiga kolom ringkas di ponsel.
 
-Halaman yang ada setelah Phase 1:
+Halaman yang ada setelah Phase 2:
 
 - `/` — status API dan database.
-- `/profiles` — daftar profil pencarian (server component, `force-dynamic`).
+- `/listings` — daftar listing, statistik ringkas, pencarian, filter, dan
+  sorting di sisi klien; data dimuat oleh server component `force-dynamic`.
+- `/listings/new` — form listing baru.
+- `/listings/:id` — detail listing, URL asli, spesifikasi, panel favorit dan
+  shortlist; ID yang tidak ada menjadi halaman 404.
+- `/listings/:id/edit` — form edit listing.
+- `/listings/import` — impor CSV dari berkas atau teks; hasil per baris.
+- `/profiles` — daftar profil pencarian.
 - `/profiles/new` — form profil baru.
-- `/profiles/:id/edit` — form edit; ID yang tidak ada menjadi halaman 404.
+- `/profiles/:id/edit` — form edit profil.
+- `/sources` — status integrasi tiap platform.
 
 Halaman server memanggil API lewat `API_URL` (default `http://localhost:3101`)
 karena kode server tidak bisa memakai URL relatif. Form dan aksi hapus/aktif
@@ -154,11 +162,13 @@ Compose, `web` mendapat `API_URL=http://api:3101` (bukan `localhost`, yang akan
 menunjuk container web sendiri).
 
 Form memvalidasi dua lapis dengan aturan yang sama seperti API: bentuk field
-oleh Zod (`shared-types`), lalu kombinasi lintas-field oleh
-`validateSearchProfileCombination` (`property-domain`). Saat edit, field yang
-tidak diubah diisi dari profil tersimpan sebelum aturan kombinasi dijalankan,
-sehingga PATCH parsial dinilai terhadap hasil akhirnya. Respons error API
-(`{ message, issues: [{ path, message }] }`) ditampilkan apa adanya di form.
+oleh Zod (`shared-types`), lalu kombinasi lintas-field oleh library
+`property-domain`. Profil memakai `validateSearchProfileCombination`; listing
+memakai `validateListingCombination` (judul atau URL, pasangan koordinat). Saat
+edit, field yang tidak diubah diisi dari data tersimpan sebelum aturan
+kombinasi dijalankan, sehingga PATCH parsial dinilai terhadap hasil akhirnya.
+Respons error API (`{ message, issues: [{ path, message }] }`) ditampilkan apa
+adanya di form.
 
 ## 8. Search profile (Phase 1)
 
@@ -193,7 +203,67 @@ Keputusan:
 - ID adalah cuid; validasi parameter memakai panjang 8–60 karakter, bukan format
   cuid yang kaku, agar tidak rapuh terhadap perubahan generator.
 
-## 9. Docker
+## 9. Listing management (Phase 2)
+
+Model dan enum:
+
+- `Listing`: sumber, `externalId`, `url`, `urlNormalized`, judul, deskripsi,
+  harga, periode sewa, lokasi, koordinat, kamar, luas, `listedAt`,
+  `firstSeenAt`, `lastVerifiedAt`, `status`.
+- `Favorite`: satu per listing (`listingId` unik), catatan, dan
+  `shortlistStatus` (NEW sampai RENTED_BY_ME).
+- Enum `ListingStatus`: `ACTIVE`, `NOT_DETECTED`, `REMOVED`, `EXPIRED`.
+- `firstSeenAt` diisi otomatis saat listing disimpan. `lastVerifiedAt` dan
+  `status` tetap `null` sampai ada verifikasi; input manual tidak dianggap
+  terverifikasi.
+
+Kebijakan data: semua field yang tidak diketahui nullable dan dikirim sebagai
+`null`, bukan string kosong atau nilai tebakan. Form web mengosongkan input
+menjadi `null`. Judul boleh kosong bila URL diisi; keduanya tidak boleh kosong.
+
+Endpoint:
+
+| Method | Path                         | Keterangan                                   |
+| ------ | ---------------------------- | -------------------------------------------- |
+| GET    | `/api/listings`              | Daftar listing, terbaru ditemukan lebih dulu |
+| POST   | `/api/listings`              | Buat listing manual                          |
+| GET    | `/api/listings/:id`          | Detail listing                               |
+| PATCH  | `/api/listings/:id`          | Ubah sebagian field                          |
+| DELETE | `/api/listings/:id`          | Hapus listing dan favoritnya (204)           |
+| POST   | `/api/listings/import`       | Impor CSV, hasil parsial per baris           |
+| PUT    | `/api/listings/:id/favorite` | Buat atau ubah favorit dan shortlist         |
+| DELETE | `/api/listings/:id/favorite` | Hapus favorit (204)                          |
+| PATCH  | `/api/sources/:id`           | Ubah status integrasi sumber                 |
+
+Deteksi duplikasi Phase 2 sengaja hanya memakai keyakinan tinggi:
+
+- `urlNormalized` unik. Normalisasi menurunkan host, menghapus fragment dan
+  parameter tracking (`utm_*`, `fbclid`, dan sejenisnya), mengurutkan query,
+  serta menghapus trailing slash. URL tidak pernah di-fetch.
+- Pasangan `sourceId + externalId` unik bila `externalId` diisi.
+- Kemiripan judul, lokasi, harga, dan spesifikasi belum dipakai untuk
+  menggabungkan listing; itu bagian Phase 3 agar tidak salah gabung.
+
+Impor CSV:
+
+- Parser ada di `shared-utils` (RFC 4180 sederhana: kutip, escape kutip, newline
+  di dalam field, CRLF, BOM). Tidak ada dependency baru.
+- Header case-insensitive dan menerima nama Inggris/Indonesia, misalnya
+  `source`/`sumber`, `title`/`judul`, `price`/`harga`, `rentPeriod`/`periode
+sewa`.
+- Kolom wajib: `source` dan salah satu `title` atau `url`. Nilai `source` boleh
+  kode atau nama platform dari katalog.
+- Batas satu impor: 1 MB dan 500 baris data. Baris valid tetap disimpan; baris
+  gagal dilaporkan dengan nomor baris. Duplikat dihitung sebagai `skipped`.
+- Tanggal menerima `YYYY-MM-DD` atau ISO 8601 lengkap dan disimpan UTC. Angka
+  menerima titik ribuan. Status hanya nilai enum yang dikenal.
+
+Status integrasi sumber adalah metadata katalog, bukan izin. Mengubahnya ke
+`AVAILABLE` tidak menambahkan jalur otomatis; adapter tetap harus lolos
+peninjauan izin di Phase 6. Phase 2 tidak menambahkan scraping, fetch URL,
+login, atau pemanggilan API platform.
+
+## 10. Docker
 
 Build context adalah root repo; `deploy/Dockerfile` punya target `api`, `web`,
 dan `migrate`.
@@ -219,14 +289,14 @@ Diverifikasi: build ketiga image, `compose up` dari volume kosong, akses lewat
 Nginx (`/` dan `/api/health`), header keamanan, proses non-root, dan data SQLite
 bertahan setelah `down`/`up`.
 
-## 10. Backup SQLite (dikerjakan di Phase 5)
+## 11. Backup SQLite (dikerjakan di Phase 5)
 
 Jangan menyalin `phf.db` mentah saat API berjalan (mode WAL punya file `-wal`
 dan `-shm`). Pakai online backup API `better-sqlite3` (`db.backup()`) atau
 `VACUUM INTO`, dijalankan sebagai job terjadwal dengan retensi, ditambah prosedur
 restore yang diuji. CLI `sqlite3` tidak ada di image slim.
 
-## 11. Risiko dan catatan
+## 12. Risiko dan catatan
 
 - `npm audit` melaporkan 3 temuan high pada rantai `prisma -> @prisma/config ->
 effect` (ReDoS di `Schema.TemplateLiteral`). Itu hanya CLI build-time, tidak

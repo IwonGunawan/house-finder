@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { HealthController } from '../health/health.controller';
+import { ListingsController } from '../listings/listings.controller';
 import { SearchProfilesController } from '../search-profiles/search-profiles.controller';
 import { SourcesController } from '../sources/sources.controller';
 import { createMigratedTestDatabase } from '../testing/sqlite-test-db';
@@ -43,6 +44,18 @@ describe('AppModule (integration)', () => {
     const sources = await moduleRef.get(SourcesController).list();
 
     expect(sources).toHaveLength(7);
+  });
+
+  it('creates a listing through the controller', async () => {
+    const created = await moduleRef.get(ListingsController).create({
+      sourceCode: 'olx',
+      title: 'Listing integrasi',
+      url: 'https://example.com/integration-listing',
+    });
+
+    expect(created.id).toBeTruthy();
+    expect(created.source.code).toBe('olx');
+    expect(created.favorite).toBeNull();
   });
 
   it('creates a search profile through the controller', async () => {

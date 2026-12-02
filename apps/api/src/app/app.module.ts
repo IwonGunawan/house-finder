@@ -4,6 +4,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { validateEnv } from '../config/env';
 import { DatabaseModule } from '@phf/database';
 import { HealthModule } from '../health/health.module';
+import { ListingsModule } from '../listings/listings.module';
 import { SearchProfilesModule } from '../search-profiles/search-profiles.module';
 import { SourcesModule } from '../sources/sources.module';
 
@@ -15,6 +16,7 @@ import { SourcesModule } from '../sources/sources.module';
     HealthModule,
     SourcesModule,
     SearchProfilesModule,
+    ListingsModule,
   ],
 })
 export class AppModule {}

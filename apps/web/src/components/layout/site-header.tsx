@@ -13,7 +13,7 @@ export function SiteHeader() {
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand text-brand-contrast shadow-sm transition group-hover:bg-brand-strong">
             <HouseIcon className="h-5 w-5" />
           </span>
-          <span className="min-w-0 leading-tight">
+          <span className="hidden min-w-0 leading-tight sm:block">
             <span className="block truncate text-sm font-semibold tracking-tight text-ink">
               Personal House Finder
             </span>

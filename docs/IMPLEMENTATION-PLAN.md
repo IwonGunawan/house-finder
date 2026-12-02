@@ -9,7 +9,7 @@ sebelum fase sebelumnya selesai dan tervalidasi.
 | ----- | ------------------ | ------- |
 | 0     | Project foundation | Selesai |
 | 1     | Search profile     | Selesai |
-| 2     | Listing management | Belum   |
+| 2     | Listing management | Selesai |
 | 3     | Monitoring engine  | Belum   |
 | 4     | Dashboard          | Belum   |
 | 5     | VPS deployment     | Belum   |
@@ -50,12 +50,30 @@ keyword include/exclude, pilihan sumber, aktif/nonaktif.
 Tidak ada dependensi baru. `class-validator` tidak diperlukan.
 
 Catatan: build dan run stack Docker untuk Phase 1 belum diverifikasi ulang
-karena disk VM OrbStack penuh; lihat Technical Design section 11.
+karena disk VM OrbStack penuh; lihat Technical Design section 12.
 
-## Phase 2 — Listing Management
+## Phase 2 — Listing Management (selesai)
 
-Listing CRUD, capture URL manual, metadata manual, impor CSV, manajemen sumber
-(status adapter), favorit, shortlist. Model: `Listing`, `Favorite`.
+Lingkup: listing CRUD, capture URL manual, metadata manual, impor CSV, manajemen
+sumber (status adapter), favorit, shortlist. Model: `Listing`, `Favorite`.
+
+- [x] Model `Listing`, `Favorite`, enum `ListingStatus` dan `ShortlistStatus`
+      melalui migration baru; field yang tidak diketahui nullable
+- [x] Kontrak Zod listing, favorit, impor CSV, dan update status sumber di
+      `shared-types`
+- [x] Normalisasi URL dan parser CSV tanpa dependency baru di library bersama
+- [x] Deteksi duplikasi keyakinan tinggi: URL ternormalisasi dan
+      `source + externalId`; pencocokan kemiripan ditunda ke Phase 3
+- [x] API: CRUD `/api/listings`, impor parsial `/api/listings/import`, favorit
+      dan shortlist, `PATCH /api/sources/:id`
+- [x] Web: `/listings`, `/listings/new`, `/listings/:id`,
+      `/listings/:id/edit`, `/listings/import`, `/sources`, pencarian dan filter
+      dasar, navigasi
+- [x] Unit dan integration test, termasuk migration asli pada SQLite sementara
+- [x] Dokumentasi diperbarui
+
+Tidak ada dependency baru. Parser CSV dan normalisasi URL memakai kode standar.
+Impor tidak membuka URL dan tidak mengambil data dari platform.
 
 ## Phase 3 — Monitoring Engine
 
@@ -72,7 +90,7 @@ pusat notifikasi, peta. Dependensi baru: `leaflet` (+ `react-leaflet`).
 ## Phase 5 — VPS Deployment
 
 Deployment Docker di VPS, HTTPS di Nginx, konfigurasi environment, validasi
-scheduler harian, backup/restore SQLite (lihat Technical Design section 10),
+scheduler harian, backup/restore SQLite (lihat Technical Design section 11),
 health check, manajemen log.
 
 **Autentikasi sederhana dikerjakan di fase ini** (AGENTS.md section 8 mewajibkannya tetapi
