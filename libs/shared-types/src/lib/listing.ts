@@ -99,6 +99,63 @@ export const favoriteUpsertSchema = z.object({
 });
 export type FavoriteUpsertInput = z.infer<typeof favoriteUpsertSchema>;
 
+export const listingAgeSchema = z.enum(['NEW', 'RECENT', 'OLD', 'UNKNOWN_AGE']);
+export type ListingAge = z.infer<typeof listingAgeSchema>;
+
+/**
+ * Derived at read time from dates and status, never stored. `verification` is
+ * the last recorded status; `null` means no verification has happened yet.
+ */
+export const listingClassificationSchema = z.object({
+  age: listingAgeSchema,
+  newlyDiscovered: z.boolean(),
+  verification: listingStatusSchema.nullable(),
+  needsVerification: z.boolean(),
+});
+export type ListingClassification = z.infer<typeof listingClassificationSchema>;
+
+export const observationResultSchema = z.enum([
+  'FOUND',
+  'NOT_FOUND',
+  'REMOVED',
+  'EXPIRED',
+]);
+export type ObservationResult = z.infer<typeof observationResultSchema>;
+
+export const listingVerifyInputSchema = z
+  .object({
+    result: observationResultSchema.default('FOUND'),
+  })
+  .default({ result: 'FOUND' });
+export type ListingVerifyInput = z.infer<typeof listingVerifyInputSchema>;
+
+export const priceChangeTypeSchema = z.enum([
+  'INITIAL',
+  'DECREASE',
+  'INCREASE',
+  'PERIOD_CHANGE',
+  'UNAVAILABLE',
+  'AVAILABLE',
+]);
+export type PriceChangeType = z.infer<typeof priceChangeTypeSchema>;
+
+export const priceHistoryEntrySchema = z.object({
+  id: z.string(),
+  listingId: z.string(),
+  price: z.number().int().nullable(),
+  rentPeriod: rentPeriodSchema.nullable(),
+  changeType: priceChangeTypeSchema,
+  previousPrice: z.number().int().nullable(),
+  previousRentPeriod: rentPeriodSchema.nullable(),
+  observedAt: z.iso.datetime(),
+});
+export type PriceHistoryEntry = z.infer<typeof priceHistoryEntrySchema>;
+
+export const priceHistoryListSchema = z.array(priceHistoryEntrySchema);
+
+export const duplicateConfidenceSchema = z.enum(['HIGH', 'MEDIUM']);
+export type DuplicateConfidence = z.infer<typeof duplicateConfidenceSchema>;
+
 export const listingSchema = z.object({
   id: z.string(),
   source: sourceSchema,
@@ -120,12 +177,22 @@ export const listingSchema = z.object({
   lastVerifiedAt: z.iso.datetime().nullable(),
   status: listingStatusSchema.nullable(),
   favorite: favoriteSchema.nullable(),
+  classification: listingClassificationSchema,
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
 export type Listing = z.infer<typeof listingSchema>;
 
 export const listingListSchema = z.array(listingSchema);
+
+export const duplicateCandidateSchema = z.object({
+  listing: listingSchema,
+  confidence: duplicateConfidenceSchema,
+  reasons: z.array(z.string()),
+});
+export type DuplicateCandidate = z.infer<typeof duplicateCandidateSchema>;
+
+export const duplicateCandidateListSchema = z.array(duplicateCandidateSchema);
 
 export const listingIdSchema = z.string().min(8).max(60);
 

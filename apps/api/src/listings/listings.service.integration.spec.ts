@@ -6,6 +6,7 @@ import {
 import type { ConfigService } from '@nestjs/config';
 import { PrismaService } from '@phf/database';
 import type { DatabaseConfig } from '@phf/database';
+import { ListingChangeRecorder } from '@phf/monitoring-engine';
 import { SourcesService } from '../sources/sources.service';
 import { createMigratedTestDatabase } from '../testing/sqlite-test-db';
 import type { TestDatabase } from '../testing/sqlite-test-db';
@@ -24,7 +25,7 @@ describe('ListingsService (integration, real SQLite)', () => {
     } as unknown as ConfigService<DatabaseConfig, true>;
     prisma = new PrismaService(config);
     await prisma.onModuleInit();
-    service = new ListingsService(prisma);
+    service = new ListingsService(prisma, new ListingChangeRecorder());
     sources = new SourcesService(prisma);
   }, 30_000);
 

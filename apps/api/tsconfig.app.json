@@ -28,6 +28,9 @@
   ],
   "references": [
     {
+      "path": "../../libs/monitoring-engine/tsconfig.lib.json"
+    },
+    {
       "path": "../../libs/property-domain/tsconfig.lib.json"
     },
     {

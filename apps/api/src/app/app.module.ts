@@ -5,6 +5,8 @@ import { validateEnv } from '../config/env';
 import { DatabaseModule } from '@phf/database';
 import { HealthModule } from '../health/health.module';
 import { ListingsModule } from '../listings/listings.module';
+import { MonitoringModule } from '../monitoring/monitoring.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { SearchProfilesModule } from '../search-profiles/search-profiles.module';
 import { SourcesModule } from '../sources/sources.module';
 
@@ -17,6 +19,8 @@ import { SourcesModule } from '../sources/sources.module';
     SourcesModule,
     SearchProfilesModule,
     ListingsModule,
+    MonitoringModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}

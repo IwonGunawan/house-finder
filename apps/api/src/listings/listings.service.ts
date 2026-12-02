@@ -7,11 +7,15 @@ import {
 } from '@nestjs/common';
 import { Prisma, PrismaService } from '@phf/database';
 import {
+  assessDuplicate,
   normalizeListingUrl,
+  observationResultToStatus,
   parseListingCsv,
   validateListingCombination,
 } from '@phf/property-domain';
+import { ListingChangeRecorder, toListingState } from '@phf/monitoring-engine';
 import type {
+  DuplicateCandidate,
   Favorite,
   FavoriteUpsertInput,
   Listing,
@@ -19,10 +23,19 @@ import type {
   ListingDraftInput,
   ListingImportResult,
   ListingUpdateInput,
+  ListingVerifyInput,
+  PriceHistoryEntry,
 } from '@phf/shared-types';
-import { listingInclude, toFavorite, toListing } from './listing.mapper';
+import {
+  listingInclude,
+  toFavorite,
+  toListing,
+  toPriceHistoryEntry,
+} from './listing.mapper';
 
 const MAX_IMPORT_ROWS = 500;
+
+type Transaction = Prisma.TransactionClient;
 
 interface ListingDraft {
   externalId: string | null;
@@ -42,18 +55,24 @@ interface ListingDraft {
   status: 'ACTIVE' | 'NOT_DETECTED' | 'REMOVED' | 'EXPIRED' | null;
 }
 
+const CONFIDENCE_RANK = { HIGH: 0, MEDIUM: 1 } as const;
+
 @Injectable()
 export class ListingsService {
   private readonly logger = new Logger(ListingsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly recorder: ListingChangeRecorder,
+  ) {}
 
   async list(): Promise<Listing[]> {
+    const now = new Date();
     const rows = await this.prisma.listing.findMany({
       include: listingInclude,
       orderBy: [{ firstSeenAt: 'desc' }, { id: 'desc' }],
     });
-    return rows.map(toListing);
+    return rows.map((row) => toListing(row, now));
   }
 
   async get(id: string): Promise<Listing> {
@@ -69,76 +88,164 @@ export class ListingsService {
 
   async create(input: ListingCreateInput): Promise<Listing> {
     const source = await this.resolveSource(input.sourceCode);
-    const row = await this.persistListing(source.id, input);
+    const row = await this.prisma.$transaction((tx) =>
+      this.persistListing(tx, source.id, input, 'MANUAL_ENTRY'),
+    );
     return toListing(row);
   }
 
   async update(id: string, input: ListingUpdateInput): Promise<Listing> {
-    const existing = await this.prisma.listing.findUnique({ where: { id } });
-    if (!existing) {
+    const sourceId =
+      input.sourceCode === undefined
+        ? undefined
+        : (await this.resolveSource(input.sourceCode)).id;
+
+    const row = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.listing.findUnique({
+        where: { id },
+        include: listingInclude,
+      });
+      if (!existing) {
+        throw new NotFoundException(`Listing ${id} tidak ditemukan.`);
+      }
+
+      const title = input.title !== undefined ? input.title : existing.title;
+      const url = input.url !== undefined ? input.url : existing.url;
+      const latitude =
+        input.latitude !== undefined ? input.latitude : existing.latitude;
+      const longitude =
+        input.longitude !== undefined ? input.longitude : existing.longitude;
+      const externalId =
+        input.externalId !== undefined ? input.externalId : existing.externalId;
+      const urlNormalized = url === null ? null : this.normalizeUrl(url);
+
+      this.assertCombination({ title, url, latitude, longitude });
+      await this.assertNoDuplicate(tx, {
+        sourceId: sourceId ?? existing.sourceId,
+        externalId,
+        urlNormalized,
+        excludeId: id,
+      });
+
+      const data: Prisma.ListingUncheckedUpdateInput = {};
+      if (sourceId !== undefined) data.sourceId = sourceId;
+      if (input.externalId !== undefined) data.externalId = input.externalId;
+      if (input.url !== undefined) {
+        data.url = input.url;
+        data.urlNormalized = urlNormalized;
+      }
+      if (input.title !== undefined) data.title = input.title;
+      if (input.description !== undefined) {
+        data.description = input.description;
+      }
+      if (input.price !== undefined) data.price = input.price;
+      if (input.rentPeriod !== undefined) data.rentPeriod = input.rentPeriod;
+      if (input.locationName !== undefined) {
+        data.locationName = input.locationName;
+      }
+      if (input.latitude !== undefined) data.latitude = input.latitude;
+      if (input.longitude !== undefined) data.longitude = input.longitude;
+      if (input.bedrooms !== undefined) data.bedrooms = input.bedrooms;
+      if (input.bathrooms !== undefined) data.bathrooms = input.bathrooms;
+      if (input.landArea !== undefined) data.landArea = input.landArea;
+      if (input.buildingArea !== undefined) {
+        data.buildingArea = input.buildingArea;
+      }
+      if (input.listedAt !== undefined) {
+        data.listedAt =
+          input.listedAt === null ? null : new Date(input.listedAt);
+      }
+      if (input.status !== undefined) data.status = input.status;
+
+      const updated = await this.writeListing(() =>
+        tx.listing.update({ where: { id }, data, include: listingInclude }),
+      );
+      await this.recorder.record(tx, {
+        before: toListingState(existing),
+        after: toListingState(updated),
+        origin: 'MANUAL_EDIT',
+      });
+      return updated;
+    });
+    return toListing(row);
+  }
+
+  async verify(id: string, input: ListingVerifyInput): Promise<Listing> {
+    const now = new Date();
+    const row = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.listing.findUnique({
+        where: { id },
+        include: listingInclude,
+      });
+      if (!existing) {
+        throw new NotFoundException(`Listing ${id} tidak ditemukan.`);
+      }
+
+      const updated = await tx.listing.update({
+        where: { id },
+        data: {
+          status: observationResultToStatus(input.result),
+          lastVerifiedAt: now,
+        },
+        include: listingInclude,
+      });
+      await this.recorder.record(tx, {
+        before: toListingState(existing),
+        after: toListingState(updated),
+        origin: 'MANUAL_VERIFICATION',
+        result: input.result,
+        observedAt: now,
+      });
+      return updated;
+    });
+    return toListing(row, now);
+  }
+
+  async priceHistory(id: string): Promise<PriceHistoryEntry[]> {
+    await this.assertListingExists(id);
+    const rows = await this.prisma.listingPriceHistory.findMany({
+      where: { listingId: id },
+      orderBy: [{ observedAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map(toPriceHistoryEntry);
+  }
+
+  /**
+   * Candidates that may describe the same property. Only a flag for the user to
+   * review; listings are never merged automatically.
+   */
+  async duplicates(id: string): Promise<DuplicateCandidate[]> {
+    const target = await this.prisma.listing.findUnique({
+      where: { id },
+      include: listingInclude,
+    });
+    if (!target) {
       throw new NotFoundException(`Listing ${id} tidak ditemukan.`);
     }
 
-    const sourceId =
-      input.sourceCode === undefined
-        ? existing.sourceId
-        : (await this.resolveSource(input.sourceCode)).id;
-
-    const title = input.title !== undefined ? input.title : existing.title;
-    const url = input.url !== undefined ? input.url : existing.url;
-    const latitude =
-      input.latitude !== undefined ? input.latitude : existing.latitude;
-    const longitude =
-      input.longitude !== undefined ? input.longitude : existing.longitude;
-    const externalId =
-      input.externalId !== undefined ? input.externalId : existing.externalId;
-    const urlNormalized = url === null ? null : this.normalizeUrl(url);
-
-    this.assertCombination({ title, url, latitude, longitude });
-    await this.assertNoDuplicate({
-      sourceId,
-      externalId,
-      urlNormalized,
-      excludeId: id,
+    const now = new Date();
+    const others = await this.prisma.listing.findMany({
+      where: { id: { not: id } },
+      include: listingInclude,
     });
+    const targetState = toListingState(target);
 
-    const data: Prisma.ListingUncheckedUpdateInput = { sourceId };
-    if (input.externalId !== undefined) data.externalId = input.externalId;
-    if (input.url !== undefined) {
-      data.url = input.url;
-      data.urlNormalized = urlNormalized;
-    }
-    if (input.title !== undefined) data.title = input.title;
-    if (input.description !== undefined) {
-      data.description = input.description;
-    }
-    if (input.price !== undefined) data.price = input.price;
-    if (input.rentPeriod !== undefined) data.rentPeriod = input.rentPeriod;
-    if (input.locationName !== undefined)
-      data.locationName = input.locationName;
-    if (input.latitude !== undefined) data.latitude = input.latitude;
-    if (input.longitude !== undefined) data.longitude = input.longitude;
-    if (input.bedrooms !== undefined) data.bedrooms = input.bedrooms;
-    if (input.bathrooms !== undefined) data.bathrooms = input.bathrooms;
-    if (input.landArea !== undefined) data.landArea = input.landArea;
-    if (input.buildingArea !== undefined) {
-      data.buildingArea = input.buildingArea;
-    }
-    if (input.listedAt !== undefined) {
-      data.listedAt = input.listedAt === null ? null : new Date(input.listedAt);
-    }
-    if (input.status !== undefined) data.status = input.status;
-
-    try {
-      const row = await this.prisma.listing.update({
-        where: { id },
-        data,
-        include: listingInclude,
+    const candidates: DuplicateCandidate[] = [];
+    for (const other of others) {
+      const assessment = assessDuplicate(targetState, toListingState(other));
+      if (assessment.confidence === null) {
+        continue;
+      }
+      candidates.push({
+        listing: toListing(other, now),
+        confidence: assessment.confidence,
+        reasons: assessment.reasons,
       });
-      return toListing(row);
-    } catch (error) {
-      this.rethrowUnique(error);
     }
+    return candidates.sort(
+      (left, right) =>
+        CONFIDENCE_RANK[left.confidence] - CONFIDENCE_RANK[right.confidence],
+    );
   }
 
   async remove(id: string): Promise<void> {
@@ -209,7 +316,9 @@ export class ListingsService {
       }
 
       try {
-        await this.persistListing(source.id, row.input);
+        await this.prisma.$transaction((tx) =>
+          this.persistListing(tx, source.id, row.input, 'CSV_IMPORT'),
+        );
         imported += 1;
       } catch (error) {
         if (error instanceof ConflictException) {
@@ -236,7 +345,12 @@ export class ListingsService {
     return { imported, skipped, errors };
   }
 
-  private async persistListing(sourceId: string, input: ListingDraftInput) {
+  private async persistListing(
+    tx: Transaction,
+    sourceId: string,
+    input: ListingDraftInput,
+    origin: 'MANUAL_ENTRY' | 'CSV_IMPORT',
+  ) {
     const draft: ListingDraft = {
       externalId: input.externalId ?? null,
       url: input.url ?? null,
@@ -258,14 +372,14 @@ export class ListingsService {
     this.assertCombination(draft);
     const urlNormalized =
       draft.url === null ? null : this.normalizeUrl(draft.url);
-    await this.assertNoDuplicate({
+    await this.assertNoDuplicate(tx, {
       sourceId,
       externalId: draft.externalId,
       urlNormalized,
     });
 
-    try {
-      return await this.prisma.listing.create({
+    const row = await this.writeListing(() =>
+      tx.listing.create({
         data: {
           sourceId,
           externalId: draft.externalId,
@@ -286,10 +400,15 @@ export class ListingsService {
           status: draft.status,
         },
         include: listingInclude,
-      });
-    } catch (error) {
-      this.rethrowUnique(error);
-    }
+      }),
+    );
+
+    await this.recorder.record(tx, {
+      before: null,
+      after: toListingState(row),
+      origin,
+    });
+    return row;
   }
 
   private normalizeUrl(url: string): string {
@@ -318,18 +437,21 @@ export class ListingsService {
     }
   }
 
-  private async assertNoDuplicate(candidate: {
-    sourceId: string;
-    externalId: string | null;
-    urlNormalized: string | null;
-    excludeId?: string;
-  }): Promise<void> {
+  private async assertNoDuplicate(
+    tx: Transaction,
+    candidate: {
+      sourceId: string;
+      externalId: string | null;
+      urlNormalized: string | null;
+      excludeId?: string;
+    },
+  ): Promise<void> {
     const exclude = candidate.excludeId
       ? { id: { not: candidate.excludeId } }
       : {};
 
     if (candidate.urlNormalized !== null) {
-      const duplicate = await this.prisma.listing.findFirst({
+      const duplicate = await tx.listing.findFirst({
         where: { urlNormalized: candidate.urlNormalized, ...exclude },
         select: { id: true },
       });
@@ -347,7 +469,7 @@ export class ListingsService {
     }
 
     if (candidate.externalId !== null) {
-      const duplicate = await this.prisma.listing.findFirst({
+      const duplicate = await tx.listing.findFirst({
         where: {
           sourceId: candidate.sourceId,
           externalId: candidate.externalId,
@@ -392,22 +514,27 @@ export class ListingsService {
     }
   }
 
-  private rethrowUnique(error: unknown): never {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
-    ) {
-      throw new ConflictException({
-        message: 'Listing sudah tersimpan.',
-        issues: [
-          {
-            path: 'url',
-            message: 'URL atau external ID listing sudah ada.',
-          },
-        ],
-      });
+  /** Maps the unique-constraint race (P2002) to a 409 response. */
+  private async writeListing<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException({
+          message: 'Listing sudah tersimpan.',
+          issues: [
+            {
+              path: 'url',
+              message: 'URL atau external ID listing sudah ada.',
+            },
+          ],
+        });
+      }
+      throw error;
     }
-    throw error;
   }
 }
 

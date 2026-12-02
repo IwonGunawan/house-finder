@@ -10,7 +10,7 @@ sebelum fase sebelumnya selesai dan tervalidasi.
 | 0     | Project foundation | Selesai |
 | 1     | Search profile     | Selesai |
 | 2     | Listing management | Selesai |
-| 3     | Monitoring engine  | Belum   |
+| 3     | Monitoring engine  | Selesai |
 | 4     | Dashboard          | Belum   |
 | 5     | VPS deployment     | Belum   |
 | 6     | Source expansion   | Belum   |
@@ -75,12 +75,42 @@ sumber (status adapter), favorit, shortlist. Model: `Listing`, `Favorite`.
 Tidak ada dependency baru. Parser CSV dan normalisasi URL memakai kode standar.
 Impor tidak membuka URL dan tidak mengambil data dari platform.
 
-## Phase 3 — Monitoring Engine
+## Phase 3 — Monitoring Engine (selesai)
 
-Scheduler harian, ingest dari sumber sah, normalisasi, deteksi duplikasi,
-first-seen, histori harga, klasifikasi. Model: `ListingObservation`,
-`ListingPriceHistory`, `Notification`, `MonitoringRun`. Kode di
-`monitoring-engine`, `property-domain`, `source-adapters`.
+Lingkup: scheduler harian, ingest dari sumber sah (manual dan CSV), normalisasi,
+deteksi duplikasi, first-seen, histori harga, klasifikasi. Model:
+`ListingObservation`, `ListingPriceHistory`, `Notification`, `MonitoringRun`.
+
+- [x] Migration `add_monitoring_engine` dengan empat model, enum baru, dan
+      backfill `INITIAL` untuk listing Phase 2 yang sudah punya harga
+- [x] Aturan murni di `property-domain` (unit test): perubahan harga per satuan
+      periode, klasifikasi listing, kecocokan profil pencarian, skor duplikat,
+      jarak haversine, perubahan field informasi
+- [x] Engine di `monitoring-engine`: recorder perubahan listing dan run harian
+      per sumber dengan isolasi kegagalan
+- [x] Setiap create, edit, impor CSV, dan verifikasi mencatat observasi,
+      riwayat harga, dan notifikasi dalam satu transaksi
+- [x] Scheduler `@Cron` setiap hari pukul 06:00 `Asia/Jakarta`; run manual
+      lewat API; satu run aktif dalam satu waktu
+- [x] Klasifikasi NEW, RECENT, OLD, UNKNOWN_AGE, NEWLY_DISCOVERED, dan status
+      verifikasi; field `classification` ada di setiap listing
+- [x] API: `POST /api/listings/:id/verify`, `GET /api/listings/:id/price-history`,
+      `GET /api/listings/:id/duplicates`, `GET|PATCH /api/notifications`,
+      `GET|POST /api/monitoring/runs`
+- [x] Unit test property-domain, integration test engine di SQLite sementara
+      (riwayat harga, verifikasi, duplikat, dedupe run, isolasi sumber, lock run,
+      jadwal cron)
+- [x] Dokumentasi diperbarui (Technical Design section 13)
+
+Penyimpangan dari rencana awal: tidak ada adapter sumber baru di Phase 3. Belum
+ada sumber yang izinkan integrasi otomatis, sehingga ingest tetap lewat input
+manual dan CSV. Kontrak adapter ditetapkan di Phase 6 bersama sumber pertama.
+`NOT_DETECTED` hanya bisa dicatat lewat verifikasi manual; tidak ada status
+disewa otomatis.
+
+Belum dikerjakan di fase ini: notifikasi di UI (Phase 4), filter `furnished`
+(listing belum punya field itu), dan jadwal yang bisa diubah lewat environment
+(Phase 5).
 
 ## Phase 4 — Dashboard
 

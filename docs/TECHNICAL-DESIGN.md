@@ -26,8 +26,8 @@ libs/
   shared-utils/        Fungsi murni bersama (format Rupiah, label periode sewa).
   property-domain/     Aturan bisnis murni properti (validasi lintas-field).
   database/            PrismaService, DatabaseModule, klien Prisma hasil generate.
-  source-adapters/     Satu folder per platform (kerangka).
-  monitoring-engine/   Orkestrasi monitoring harian (kerangka).
+  source-adapters/     Satu folder per platform (kerangka; belum ada adapter).
+  monitoring-engine/   Recorder perubahan listing dan run monitoring harian.
 prisma/                schema.prisma dan migrations/
 deploy/                Dockerfile, docker-compose.yml, nginx/
 docs/
@@ -35,8 +35,9 @@ docs/
 
 Penyimpangan dari pohon di AGENTS.md section 6: `source-adapters` adalah **satu** lib Nx
 berisi 7 folder (bukan 7 lib), karena tiap adapter nanti kecil dan boilerplate
-lib Nx per adapter tidak sebanding. Lib `source-adapters` dan `monitoring-engine`
-belum berisi kode dan belum punya konfigurasi Jest sampai ada kode yang diuji.
+lib Nx per adapter tidak sebanding. Lib `source-adapters` belum berisi kode.
+`monitoring-engine` berisi kode sejak Phase 3; pengujiannya dilakukan lewat
+integration test di `apps/api` karena engine memakai SQLite nyata dan scheduler.
 
 ### Batas modul (dipaksa oleh lint)
 
@@ -262,6 +263,109 @@ Status integrasi sumber adalah metadata katalog, bukan izin. Mengubahnya ke
 `AVAILABLE` tidak menambahkan jalur otomatis; adapter tetap harus lolos
 peninjauan izin di Phase 6. Phase 2 tidak menambahkan scraping, fetch URL,
 login, atau pemanggilan API platform.
+
+## 13. Monitoring engine (Phase 3)
+
+Model dan enum (migration `add_monitoring_engine`):
+
+- `ListingObservation`: satu catatan per kejadian data (`origin`: `MANUAL_ENTRY`,
+  `CSV_IMPORT`, `MANUAL_EDIT`, `MANUAL_VERIFICATION`) dengan `result` hanya untuk
+  verifikasi (`FOUND`, `NOT_FOUND`, `REMOVED`, `EXPIRED`).
+- `ListingPriceHistory`: timeline harga. `changeType`: `INITIAL`, `DECREASE`,
+  `INCREASE`, `PERIOD_CHANGE`, `UNAVAILABLE`, `AVAILABLE`. Migration mengisi
+  `INITIAL` untuk listing lama yang sudah punya harga.
+- `Notification`: `type` sesuai AGENTS 5.10 plus `POSSIBLE_DUPLICATE`. `readAt`
+  null berarti belum dibaca. Dihapus bersama listing terkait.
+- `MonitoringRun`: `trigger` (`SCHEDULED`, `MANUAL`), `status` (`RUNNING`,
+  `SUCCEEDED`, `PARTIAL`, `FAILED`), jumlah listing diperiksa, jumlah baru
+  ditemukan, jumlah notifikasi, dan `errors` per sumber.
+
+Ingest tanpa adapter otomatis:
+
+- Create, edit, impor CSV, dan verifikasi memanggil `ListingChangeRecorder` di
+  dalam transaksi yang sama dengan penulisan listing. Riwayat harga, observasi,
+  dan notifikasi ikut commit atau rollback bersama listing.
+- Listing baru tidak menghasilkan notifikasi perubahan; notifikasi `LISTING_FOUND`
+  dibuat oleh run harian.
+- Notifikasi perubahan hanya dibuat bila listing cocok dengan minimal satu profil
+  aktif. Riwayat tetap dicatat walau tidak cocok.
+
+Aturan harga (`property-domain/listing-price`):
+
+- Harga hanya dibandingkan dalam periode yang sama. Perubahan periode dicatat
+  `PERIOD_CHANGE` tanpa arah (turun atau naik), karena satuannya berbeda.
+- Konversi untuk pencocokan profil: tahunan dibagi 12, bulanan dikali 12, ke
+  periode profil. Harga atau periode yang kosong tidak dihitung.
+
+Aturan klasifikasi (`property-domain/listing-classification`, dihitung saat
+dibaca, tidak disimpan):
+
+- `age` dari `listedAt` dalam hari penuh: 0–7 `NEW`, 8–30 `RECENT`, lebih dari 30
+  `OLD`. Tanpa `listedAt` hasilnya `UNKNOWN_AGE`; tanggal first-seen tidak dipakai
+  sebagai pengganti.
+- `newlyDiscovered`: `firstSeenAt` dalam 24 jam terakhir. Ini berbeda dari `NEW`
+  (tanggal publikasi).
+- `needsVerification`: belum pernah diverifikasi atau verifikasi terakhir lebih
+  dari 7 hari lalu. Status `REMOVED` dan `EXPIRED` tidak pernah perlu verifikasi.
+- `NOT_DETECTED` hanya lahir dari verifikasi `NOT_FOUND`. Tidak ada status
+  disewa otomatis.
+
+Kecocokan profil (`property-domain/search-profile-match`):
+
+- Sumber kosong berarti semua sumber. Radius membutuhkan koordinat listing; listing
+  tanpa koordinat tidak cocok dengan profil yang punya radius.
+- Field listing yang kosong tidak menggugurkan kecocokan, kecuali yang di atas.
+  Ketiadaan data bukan bukti tidak cocok.
+- Kata kunci: `includeKeywords` cukup satu yang cocok bila listing punya teks;
+  `excludeKeywords` menggugurkan bila ada yang cocok. Pencocokan case-insensitive.
+- `furnished` belum dievaluasi karena listing belum punya field itu.
+
+Deteksi duplikat (`property-domain/duplicate-detection`):
+
+- Hanya flag, tidak pernah merge. Tanpa bukti lokasi (koordinat dalam 200 m atau
+  nama lokasi sama), hasilnya selalu tidak ada flag.
+- Skor: koordinat dekat +2, lokasi sama +1, judul mirip (Jaccard token ≥ 0,5) +2,
+  harga per bulan sama +2, tiap spesifikasi sama +1 (kamar tidur, kamar mandi,
+  luas tanah, luas bangunan). `HIGH` bila judul mirip dan skor ≥ 7; `MEDIUM` bila
+  skor ≥ 5.
+- Run harian memeriksa listing yang baru ditemukan dan cocok profil terhadap semua
+  listing lain. Satu pasang hanya dicatat sekali.
+
+Run harian (`monitoring-engine/monitoring-engine`):
+
+- Tiap sumber dengan status bukan `DISABLED` diproses dalam transaksinya sendiri.
+  Kegagalan satu sumber di-rollback, dicatat di `errors`, dan membuat notifikasi
+  `SOURCE_ERROR`. Sumber lain tetap diproses. Status run: `PARTIAL` bila sebagian
+  gagal, `FAILED` bila semua gagal atau run gagal sebelum selesai.
+- Satu run aktif per proses. Run kedua menjawab 409 (`ConflictException`).
+- Run sukses membuat `MONITORING_SUCCEEDED`. Listing yang belum diverifikasi dan
+  cocok profil mendapat `VERIFICATION_NEEDED` sekali; notifikasi berikutnya baru
+  muncul setelah listing diverifikasi ulang dan menjadi stale lagi.
+- Scheduler: `@Cron('0 6 * * *', { timeZone: 'Asia/Jakarta' })` di
+  `apps/api/src/monitoring`. Jadwal masih konstanta di kode; dibuat bisa diatur
+  lewat environment di Phase 5.
+
+Endpoint:
+
+| Method | Path                              | Keterangan                                            |
+| ------ | --------------------------------- | ----------------------------------------------------- |
+| POST   | `/api/listings/:id/verify`        | Verifikasi manual `{ result }`, default `FOUND`       |
+| GET    | `/api/listings/:id/price-history` | Timeline harga, terlama lebih dulu                    |
+| GET    | `/api/listings/:id/duplicates`    | Kandidat duplikat `HIGH` lalu `MEDIUM`, tanpa merge   |
+| GET    | `/api/notifications`              | 100 notifikasi terbaru                                |
+| PATCH  | `/api/notifications/:id`          | `{ read: boolean }`, set atau kosongkan `readAt`      |
+| GET    | `/api/monitoring/runs`            | 20 run terbaru                                        |
+| POST   | `/api/monitoring/runs`            | Jalankan monitoring sekarang (201), 409 bila berjalan |
+
+Respons listing menyertakan `classification` (`age`, `newlyDiscovered`,
+`verification`, `needsVerification`). Field ini tidak disimpan di database.
+
+Batasan yang sengaja diterima:
+
+- Perubahan informasi (judul, lokasi, kamar, luas) hanya terdeteksi saat edit
+  manual, karena belum ada sumber otomatis. Notifikasinya `LISTING_UPDATED`.
+- Tidak ada SMTP, Telegram, atau layanan eksternal; notifikasi hanya di database.
+- Semua perbandingan adalah perkiraan. Jarak haversine bukan jarak tempuh.
 
 ## 10. Docker
 

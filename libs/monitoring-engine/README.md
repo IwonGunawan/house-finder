@@ -1,7 +1,19 @@
 # monitoring-engine
 
-Orkestrasi monitoring harian: memuat profil aktif, memproses data dari adapter, normalisasi, deteksi duplikasi, histori harga, notifikasi, dan log eksekusi. Satu adapter gagal tidak boleh menghentikan proses lain. Belum ada kode (Phase 3).
+Recorder perubahan listing dan run monitoring harian (Phase 3).
 
-Boleh bergantung pada: `type:shared`, `type:domain`, `type:adapter`, `type:data`.
+- `ListingChangeRecorder`: dipanggil di dalam transaksi setiap create, edit,
+  impor CSV, dan verifikasi. Mencatat `ListingObservation`, `ListingPriceHistory`,
+  dan notifikasi untuk perubahan yang cocok dengan profil aktif.
+- `MonitoringEngine`: run harian per sumber dengan isolasi kegagalan. Satu run
+  aktif per proses. Hasil dicatat di `MonitoringRun`.
+- Aturan murni (harga, klasifikasi, kecocokan profil, duplikat) ada di
+  `property-domain`, bukan di sini.
 
-Kerangka ini sengaja kosong; lihat `docs/IMPLEMENTATION-PLAN.md` untuk fase pengisiannya.
+Penjadwalan (`@Cron`) ada di `apps/api/src/monitoring`, bukan di lib ini.
+
+Pengujian: integration test di `apps/api` karena engine memakai SQLite nyata.
+
+Boleh bergantung pada: `type:shared`, `type:domain`, `type:data`.
+
+Lihat `docs/TECHNICAL-DESIGN.md` section 13 untuk aturan lengkap.

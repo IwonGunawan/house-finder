@@ -41,6 +41,52 @@ enum ShortlistStatus {
   RENTED_BY_ME
 }
 
+enum ObservationOrigin {
+  MANUAL_ENTRY
+  CSV_IMPORT
+  MANUAL_EDIT
+  MANUAL_VERIFICATION
+}
+
+enum ObservationResult {
+  FOUND
+  NOT_FOUND
+  REMOVED
+  EXPIRED
+}
+
+enum PriceChangeType {
+  INITIAL
+  DECREASE
+  INCREASE
+  PERIOD_CHANGE
+  UNAVAILABLE
+  AVAILABLE
+}
+
+enum NotificationType {
+  LISTING_FOUND
+  PRICE_DROP
+  PRICE_INCREASE
+  LISTING_UPDATED
+  VERIFICATION_NEEDED
+  POSSIBLE_DUPLICATE
+  MONITORING_SUCCEEDED
+  SOURCE_ERROR
+}
+
+enum MonitoringTrigger {
+  SCHEDULED
+  MANUAL
+}
+
+enum MonitoringRunStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
 model Source {
   id                String            @id @default(cuid())
   code              String            @unique
@@ -91,30 +137,34 @@ model SearchProfileSource {
 }
 
 model Listing {
-  id             String         @id @default(cuid())
-  sourceId       String
-  externalId     String?
-  url            String?
-  urlNormalized  String?        @unique
-  title          String?
-  description    String?
-  price          Int?
-  rentPeriod     RentPeriod?
-  locationName   String?
-  latitude       Float?
-  longitude      Float?
-  bedrooms       Int?
-  bathrooms      Int?
-  landArea       Int?
-  buildingArea   Int?
-  listedAt       DateTime?
-  firstSeenAt    DateTime       @default(now())
-  lastVerifiedAt DateTime?
-  status         ListingStatus?
-  source         Source         @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  favorite       Favorite?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id                   String                @id @default(cuid())
+  sourceId             String
+  externalId           String?
+  url                  String?
+  urlNormalized        String?               @unique
+  title                String?
+  description          String?
+  price                Int?
+  rentPeriod           RentPeriod?
+  locationName         String?
+  latitude             Float?
+  longitude            Float?
+  bedrooms             Int?
+  bathrooms            Int?
+  landArea             Int?
+  buildingArea         Int?
+  listedAt             DateTime?
+  firstSeenAt          DateTime              @default(now())
+  lastVerifiedAt       DateTime?
+  status               ListingStatus?
+  source               Source                @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  favorite             Favorite?
+  observations         ListingObservation[]
+  priceHistory         ListingPriceHistory[]
+  notifications        Notification[]        @relation("NotificationListing")
+  relatedNotifications Notification[]        @relation("NotificationRelatedListing")
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 
   @@unique([sourceId, externalId])
   @@index([sourceId])
@@ -135,4 +185,61 @@ model Favorite {
   updatedAt       DateTime        @updatedAt
 
   @@index([shortlistStatus])
+}
+
+model ListingObservation {
+  id         String             @id @default(cuid())
+  listingId  String
+  origin     ObservationOrigin
+  result     ObservationResult?
+  observedAt DateTime           @default(now())
+  listing    Listing            @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId, observedAt])
+}
+
+model ListingPriceHistory {
+  id                 String          @id @default(cuid())
+  listingId          String
+  price              Int?
+  rentPeriod         RentPeriod?
+  changeType         PriceChangeType
+  previousPrice      Int?
+  previousRentPeriod RentPeriod?
+  observedAt         DateTime        @default(now())
+  listing            Listing         @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId, observedAt])
+}
+
+model Notification {
+  id               String           @id @default(cuid())
+  type             NotificationType
+  title            String
+  message          String
+  listingId        String?
+  relatedListingId String?
+  readAt           DateTime?
+  createdAt        DateTime         @default(now())
+  listing          Listing?         @relation("NotificationListing", fields: [listingId], references: [id], onDelete: Cascade)
+  relatedListing   Listing?         @relation("NotificationRelatedListing", fields: [relatedListingId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([readAt])
+  @@index([listingId, type])
+  @@index([relatedListingId])
+}
+
+model MonitoringRun {
+  id                   String              @id @default(cuid())
+  trigger              MonitoringTrigger
+  status               MonitoringRunStatus
+  startedAt            DateTime            @default(now())
+  finishedAt           DateTime?
+  listingsChecked      Int                 @default(0)
+  newlyDiscovered      Int                 @default(0)
+  notificationsCreated Int                 @default(0)
+  errors               Json                @default("[]")
+
+  @@index([startedAt])
 }

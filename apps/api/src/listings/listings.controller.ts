@@ -16,6 +16,8 @@ import {
   listingIdSchema,
   listingImportInputSchema,
   listingUpdateSchema,
+  listingVerifyInputSchema,
+  type DuplicateCandidate,
   type Favorite,
   type FavoriteUpsertInput,
   type Listing,
@@ -23,6 +25,8 @@ import {
   type ListingImportInput,
   type ListingImportResult,
   type ListingUpdateInput,
+  type ListingVerifyInput,
+  type PriceHistoryEntry,
 } from '@phf/shared-types';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ListingsService } from './listings.service';
@@ -42,6 +46,30 @@ export class ListingsController {
     input: ListingImportInput,
   ): Promise<ListingImportResult> {
     return this.listings.importCsv(input.csv);
+  }
+
+  @Get(':id/price-history')
+  priceHistory(
+    @Param('id', new ZodValidationPipe(listingIdSchema)) id: string,
+  ): Promise<PriceHistoryEntry[]> {
+    return this.listings.priceHistory(id);
+  }
+
+  @Get(':id/duplicates')
+  duplicates(
+    @Param('id', new ZodValidationPipe(listingIdSchema)) id: string,
+  ): Promise<DuplicateCandidate[]> {
+    return this.listings.duplicates(id);
+  }
+
+  @Post(':id/verify')
+  @HttpCode(HttpStatus.OK)
+  verify(
+    @Param('id', new ZodValidationPipe(listingIdSchema)) id: string,
+    @Body(new ZodValidationPipe(listingVerifyInputSchema))
+    input: ListingVerifyInput,
+  ): Promise<Listing> {
+    return this.listings.verify(id, input);
   }
 
   @Get(':id')

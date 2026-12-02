@@ -1,4 +1,8 @@
-import { toFavorite, toListing } from './listing.mapper.js';
+import {
+  toFavorite,
+  toListing,
+  toPriceHistoryEntry,
+} from './listing.mapper.js';
 import type { ListingRow } from './listing.mapper.js';
 
 const date = new Date('2026-12-01T10:00:00.000Z');
@@ -90,6 +94,52 @@ describe('toFavorite', () => {
       shortlistStatus: 'NEW',
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-01T10:00:00.000Z',
+    });
+  });
+});
+
+describe('toListing classification', () => {
+  it('derives the dashboard categories at read time', () => {
+    const now = new Date('2026-12-10T10:00:00.000Z');
+    const listing = toListing(
+      row({
+        listedAt: new Date('2026-12-08T10:00:00.000Z'),
+        firstSeenAt: new Date('2026-12-10T09:00:00.000Z'),
+      }),
+      now,
+    );
+
+    expect(listing.classification).toEqual({
+      age: 'NEW',
+      newlyDiscovered: true,
+      verification: null,
+      needsVerification: true,
+    });
+  });
+});
+
+describe('toPriceHistoryEntry', () => {
+  it('serializes a history row with its previous state', () => {
+    expect(
+      toPriceHistoryEntry({
+        id: 'ph1',
+        listingId: 'listing1',
+        price: 3_000_000,
+        rentPeriod: 'MONTHLY',
+        changeType: 'DECREASE',
+        previousPrice: 3_500_000,
+        previousRentPeriod: 'MONTHLY',
+        observedAt: date,
+      }),
+    ).toEqual({
+      id: 'ph1',
+      listingId: 'listing1',
+      price: 3_000_000,
+      rentPeriod: 'MONTHLY',
+      changeType: 'DECREASE',
+      previousPrice: 3_500_000,
+      previousRentPeriod: 'MONTHLY',
+      observedAt: '2026-12-01T10:00:00.000Z',
     });
   });
 });

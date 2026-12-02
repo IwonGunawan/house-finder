@@ -11,8 +11,8 @@ Instruksi proyek ada di [AGENTS.md](./AGENTS.md). Dokumentasi:
 
 ## Status
 
-Phase 0 (foundation), Phase 1 (search profile), dan Phase 2 (listing management)
-selesai; lihat [Implementation Plan](./docs/IMPLEMENTATION-PLAN.md).
+Phase 0 (foundation) sampai Phase 3 (monitoring engine) selesai; lihat
+[Implementation Plan](./docs/IMPLEMENTATION-PLAN.md).
 
 ## Struktur
 
@@ -26,7 +26,7 @@ libs/
   property-domain/     Aturan bisnis properti (validasi lintas-field)
   database/            PrismaService dan klien Prisma
   source-adapters/     Satu folder per platform sumber (kerangka)
-  monitoring-engine/   Monitoring harian (kerangka)
+  monitoring-engine/   Recorder perubahan dan run monitoring harian
 prisma/                schema.prisma dan migrations
 deploy/                Dockerfile, docker-compose.yml, nginx
 docs/
@@ -60,6 +60,10 @@ Setelah `npm run dev`:
   rentang harga, spesifikasi rumah, keyword, dan sumber yang dipantau.
 - http://localhost:3100/sources — lihat dan ubah status integrasi platform.
   Status katalog bukan izin; tidak ada scraping otomatis di Phase 2.
+
+Monitoring harian berjalan pukul 06:00 WIB. Tanpa menunggu jadwal, jalankan
+`POST /api/monitoring/runs`. Riwayat run: `GET /api/monitoring/runs`. Notifikasi
+ada di `GET /api/notifications`; UI-nya masuk Phase 4.
 
 Katalog 7 sumber resmi berasal dari migration dengan status `PENDING_REVIEW`.
 Impor CSV maksimal 1 MB dan 500 baris data per proses; baris valid tetap

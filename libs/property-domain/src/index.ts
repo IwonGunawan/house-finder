@@ -3,3 +3,8 @@ export * from './lib/coordinates.js';
 export * from './lib/listing-combination.js';
 export * from './lib/listing-csv.js';
 export * from './lib/listing-url.js';
+export * from './lib/listing-price.js';
+export * from './lib/listing-classification.js';
+export * from './lib/search-profile-match.js';
+export * from './lib/duplicate-detection.js';
+export * from './lib/listing-changes.js';
